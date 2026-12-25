@@ -7,7 +7,9 @@ using System.Text.RegularExpressions;
 
 internal static class Program
 {
-    const string Base = "http://127.0.0.1:43768/";
+    static bool managed;
+    static string address = "127.0.0.1:43768";
+    static long leaseUntil;
     const string Host = "nhplayer.com";
     static readonly SemaphoreSlim PlayerSlot = new(1, 1);
     static readonly Regex Route = new(@"\A/(?:resolve/[A-Za-z0-9_-]{5,80}|(?:hanime|ocean)/[a-zA-Z0-9][a-zA-Z0-9_-]{0,299}|catalog/(?:hanime|ocean))\z");
@@ -15,24 +17,40 @@ internal static class Program
     static readonly string Folder = Path.Combine(Path.GetTempPath(), "Seanime-HentaiTV-WebView");
 
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
-        using var mutex = new Mutex(true, @"Local\Seanime-HentaiTV-WebView", out var first);
+        managed = args is ["--seanime"];
+        if (args.Length != 0 && !managed) { Environment.ExitCode = 2; return; }
+        if (managed) address = "127.0.0.1:43769";
+        using var mutex = new Mutex(true, @"Local\Seanime-HentaiTV-WebView" + (managed ? "-Managed" : ""), out var first);
         if (!first) return;
         Application.EnableVisualStyles();
         using var listener = new HttpListener();
-        listener.Prefixes.Add(Base);
+        listener.Prefixes.Add("http://" + address + "/");
         try { listener.Start(); }
         catch (HttpListenerException e) { Environment.ExitCode = e.ErrorCode; return; }
-        using var icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        using var artwork = typeof(Program).Assembly.GetManifestResourceStream("HentaiTV.ico");
+        using var icon = artwork == null ? Icon.ExtractAssociatedIcon(Application.ExecutablePath) : new Icon(artwork);
         using var tray = new NotifyIcon { Icon = icon ?? SystemIcons.Application, Text = "Hentai.tv für Seanime · " + Application.ProductVersion, Visible = true };
         using var menu = new ContextMenuStrip();
         menu.Items.Add("Seanime · Hentai.tv " + Application.ProductVersion).Enabled = false;
         menu.Items.Add(new ToolStripSeparator());
+        if (managed) menu.Items.Add("Von Seanime gestartet").Enabled = false;
         menu.Items.Add("Hentai.tv beenden", null, (_, _) => Application.Exit());
         tray.ContextMenuStrip = menu;
         var context = new WindowsFormsSynchronizationContext();
         SynchronizationContext.SetSynchronizationContext(context);
+        // The lifecycle belongs to the plugin, including reloads and server crashes.
+        // The existing, independently launched EXE never needs a heartbeat.
+        using var timer = new System.Windows.Forms.Timer { Interval = 500 };
+        if (managed)
+        {
+            leaseUntil = Environment.TickCount64 + 15000;
+            timer.Tick += (_, _) => {
+                if (Environment.TickCount64 >= leaseUntil) Application.Exit();
+            };
+            timer.Start();
+        }
         _ = Listen(listener);
         Application.Run();
         tray.Visible = false;
@@ -56,10 +74,16 @@ internal static class Program
         try
         {
             res.Headers["Cache-Control"] = "no-store";
-            if (req.UserHostName != "127.0.0.1:43768" || req.Headers["Origin"] != null ||
-                req.HttpMethod != "POST" || req.Headers["X-Seanime-Provider"] != "hentaitv" ||
-                !Route.IsMatch(req.RawUrl!))
+            if (req.UserHostName != address || req.Headers["Origin"] != null ||
+                req.HttpMethod != "POST" || req.Headers["X-Seanime-Provider"] != "hentaitv")
             { res.StatusCode = 403; return; }
+            if (managed && req.RawUrl == "/session")
+            {
+                leaseUntil = Environment.TickCount64 + 9000;
+                res.StatusCode = 204;
+                return;
+            }
+            if (!Route.IsMatch(req.RawUrl!)) { res.StatusCode = 403; return; }
             var parts = req.RawUrl!.Split('/');
             object data;
             if (parts[1] == "catalog") data = await Catalog.Get(parts[2]);

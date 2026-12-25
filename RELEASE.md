@@ -1,13 +1,13 @@
-# Hentai.tv for Seanime 2.3.1
+# Hentai.tv Auto-Start · 2.4.0
 
-**Windows x64 · Adults only · Unofficial integration**
+Windows x64 · Unofficial 18+ extension for Seanime
 
-1. Extract the Windows ZIP and start HentaiTV.exe on the Seanime server PC.
-2. Paste the [manifest URL](https://github.com/Lampe332/seanime-hentaitv/releases/latest/download/hentaitv.json) into the extension installer, or copy the included JSON into the Seanime extensions folder.
-3. Choose Hentai.tv in sub mode. Start the tray helper again after signing in to Windows.
+## One download
 
-The helper requires WebView2 and .NET 8 Desktop Runtime x64. The executable is unsigned. Exit any previous helper before updating both files.
+Use **hentaitv-bundle.json** in the extension installer or choose **Hentai.tv Auto-Start** in a marketplace carrying this version. Grant the plugin permissions and approve activation of **hentaitv-managed** when prompted. Select **Hentai.tv** under Online Streaming.
 
-This release checks Hentai.tv, Hanime and HentaiOcean in order. It uses verified Hanime alternatives for two specific uploads with seek errors. If an alternative lookup fails, the original source is tried again. Existing cached playback links may need refreshing.
+The bundle includes the provider, helper and notices. The helper starts with the plugin, runs in the Windows tray and exits about 7–10 seconds after the plugin unloads or the Seanime server stops. Closing a window while keeping the server running does not stop it.
 
-See the README for details. Sources may change or have missing or damaged videos. This provider does not switch streams mid-playback. Use only content you are authorized to access.
+Requires the standard Windows Seanime data folder, .NET 8 Desktop Runtime x64 and WebView2. The helper is unsigned. Review its file paths and command before granting access. Strict mode does not support this plugin.
+
+The separate hentaitv.json and Windows ZIP remain available for manual installations. Do not install both variants unless you need both. See the README for permission details, upgrades and removal.

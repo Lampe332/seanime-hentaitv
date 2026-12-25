@@ -19,10 +19,15 @@ try {
     Copy-Item "$webview/LICENSE.txt" dist/package/WebView2-LICENSE.txt -Force
     Copy-Item "$webview/NOTICE.txt" dist/package/WebView2-NOTICE.txt -Force
     Copy-Item dist/publish/HentaiTV.exe,dist/hentaitv.json,INSTALL.txt,NOTICE.md dist/package/ -Force
+    dotnet publish $project -c Release --no-restore -p:PublishSingleFile=false -p:UseAppHost=false -o dist/managed
+    node bundle/generate.mjs $Repository
+    node tests/bundle.mjs
     $files = @('HentaiTV.exe','hentaitv.json','INSTALL.txt','NOTICE.md','WebView2-LICENSE.txt','WebView2-NOTICE.txt')
     $inputs = $files | ForEach-Object { Join-Path dist/package $_ }
     Compress-Archive -LiteralPath $inputs -DestinationPath "dist/$name" -Force
-    $checks = foreach ($path in @("dist/$name","dist/hentaitv.json")) {
+    $assets = @("dist/$name", "dist/hentaitv.json", "dist/hentaitv-bundle.json")
+    if ($Repository) { $assets += "dist/marketplace.json" }
+    $checks = foreach ($path in $assets) {
         (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() + "  " + (Split-Path $path -Leaf)
     }
     $checks | Set-Content -Encoding ascii dist/SHA256SUMS.txt

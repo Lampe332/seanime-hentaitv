@@ -36,4 +36,4 @@ jobs:
           $manifest = Get-Content dist/hentaitv.json -Raw | ConvertFrom-Json
           $tag = "v" + $manifest.version
           $archive = "dist/HentaiTV-$tag-win-x64.zip"
-          gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --title "Hentai.tv $tag for Seanime" --notes-file RELEASE.md $archive dist/hentaitv.json dist/SHA256SUMS.txt
+          gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --title "Hentai.tv $tag for Seanime" --notes-file RELEASE.md dist/hentaitv-bundle.json dist/marketplace.json $archive dist/hentaitv.json dist/SHA256SUMS.txt
