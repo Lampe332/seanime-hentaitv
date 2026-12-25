@@ -1,11 +1,10 @@
-# Hentai.tv for Seanime 2.2.1
+# Hentai.tv for Seanime 2.3.0
 
-Download the Windows x64 ZIP and run HentaiTV.exe on the PC hosting Seanime. Install the separate hentaitv.json release asset in Seanime or use the copy inside the ZIP. Existing 2.2.0 users can update just the JSON. The helper still requires WebView2 and .NET 8 Desktop Runtime x64. The binary is unsigned.
+**Update both files.** Exit HentaiTV.exe in the Windows tray. Extract the Windows x64 ZIP and start the new helper. Update the provider with hentaitv.json. The unsigned helper uses WebView2 and .NET 8 Desktop Runtime x64.
 
-- Exact edition titles take priority over matches that omit "The Animation".
-- When a short title is missing from a full search page, the provider checks the title and canonical URL on its series page.
-- Manual search distinguishes identical names with the site identifier.
-- The provider handles encoded punctuation and five verified alternate titles. It rejects weak matches based on a single shared word more often.
-- Expanded offline tests cover conflicting titles, missing episodes, unsupported hosts and player errors.
+- Checks Hentai.tv, Hanime and HentaiOcean in that order.
+- Adds Hanime HLS and HentaiOcean MP4 playback, including cached public search catalogs.
+- Checks for the same numbered episode on a backup when the main source rejects a video request.
+- Improves exact edition matching and short-title searches. Manual results distinguish duplicate names.
 
-Unofficial 18+ integration. Some seasons use a single video. Titles may be missing or have damaged source files.
+This unofficial 18+ extension cannot fix corrupted source files or guarantee that all catalogs contain the same episodes.

@@ -1,3 +1,5 @@
+type BackupSeries = { title: string, episodes: { slug: string, number: number }[] }
+
 type SiteVideo = {
   slug: string
   titleSlug: string
@@ -49,7 +51,79 @@ class Provider {
       .replace(/\bwo\b/g, "o").replace(/\bseason\b/g, "").replace(/ +/g, " ").trim()
   }
 
+  // Keep source IDs in the cached series and episode identifiers. Existing
+  // unprefixed Hentai.tv mappings continue to work unchanged.
+  private async backupRequest(path: string) {
+    const response = await fetch("http://127.0.0.1:43768/" + path, {
+      method: "POST", body: "{}", timeout: 28,
+      headers: { "X-Seanime-Provider": "hentaitv", "Content-Type": "application/json" }
+    })
+    if (!response.ok) throw new Error("Player HTTP " + response.status)
+    return await response.json()
+  }
+
+  private sourceName(site: string) {
+    return site === "hanime" ? "Hanime" : "HentaiOcean"
+  }
+
+  private async backupSearch(site: string, title: string, auto: boolean, original: string) {
+    const key = this.key(title)
+    const spelled = this.edition(title)
+    if (!key || key.length < 2) return []
+    const compact = key.replace(/ /g, "")
+    const beforeSubtitle = this.key(title.split(/\s+[-–—]\s+/)[0])
+    const lead = key.split(" ")[0]
+    const rows: BackupSeries[] = await this.backupRequest("catalog/" + site)
+    const results = []
+    for (const row of rows) {
+      if (!row.title || !row.episodes?.length) continue
+      if (row.title !== title && lead.length >= 3 && !row.title.toLowerCase().includes(lead) && !/[’'`×]/.test(row.title) && !compact.startsWith(row.title.toLowerCase().split(" ")[0])) continue
+      const cand = this.key(row.title)
+      let rank = 0
+      if (row.title.toLowerCase() === title.toLowerCase()) rank = 5
+      else if (this.edition(row.title) === spelled) rank = 4
+      else if (cand === key) rank = 3
+      else if (beforeSubtitle.length >= 18 && cand === beforeSubtitle &&
+        /\d/.test(beforeSubtitle) && beforeSubtitle.includes(" ") && /\sova$/i.test(title)) rank = 2
+      else if (compact.length >= 7 && cand.replace(/ /g, "") === compact) rank = 2
+      else if (!auto && key.length >= 4 && (" " + cand + " ").includes(" " + key + " ")) rank = 1
+      if (!rank) continue
+      const slug = row.episodes[0].slug
+      if (!slug || !this.slug.test(slug)) continue
+      const base = site === "hanime" ? "https://hanime.tv/videos/hentai/" : "https://hentaiocean.com/watch/"
+      results.push({ id: site + ":" + slug, title: auto ? original : row.title + " [" + this.sourceName(site) + "]",
+        url: base + slug, subOrDub: "sub", rank })
+    }
+    results.sort((x, y) => y.rank - x.rank)
+    return results
+  }
+
+  private async backupEpisodes(site: string, slug: string) {
+    const rows: BackupSeries[] = await this.backupRequest("catalog/" + site)
+    const row = rows.find(r => r.episodes.some(e => e.slug === slug))
+    if (!row) return []
+    const base = site === "hanime" ? "https://hanime.tv/videos/hentai/" : "https://hentaiocean.com/watch/"
+    return row.episodes.filter(e => this.slug.test(e.slug) && Number.isInteger(e.number) && e.number >= 0)
+      .map(e => ({id: site + ":" + e.slug, number: e.number, url: base + e.slug,
+        title: "Episode " + e.number + " · " + this.sourceName(site)}))
+  }
+
+  private async backupServer(site: string, slug: string) {
+    const hls = site === "hanime"
+    const data = await this.backupRequest(site + "/" + slug)
+    const valid = hls ? /^https:\/\/hanime\.tv\/[^\s]+$/i : /^https:\/\/w[12]\.hentaiocean\.com\/video\/h264\/[^\s?#/]+\.mp4$/i
+    if (typeof data.url !== "string" || !valid.test(data.url) || typeof data.ua !== "string" || /[\r\n]/.test(data.ua))
+      throw new Error("Ungültige Videoquelle")
+    const origin = hls ? "https://hanime.tv" : "https://hentaiocean.com"
+    return { server: this.sourceName(site), headers: {Referer: origin + "/", Origin: origin, "User-Agent": data.ua},
+      videoSources: [{url: data.url, type: hls ? "m3u8" : "mp4", quality: "auto", label: this.sourceName(site), subtitles: []}] }
+  }
+
   async search(opts: SearchOptions) {
+    return this.searchSources(opts, false)
+  }
+
+  private async searchSources(opts: SearchOptions, mainOnly: boolean): Promise<SearchResult[]> {
     if (opts.dub) return []
     const original = (opts.query || "").trim().replace(/\s+/g, " ")
     if (!original) return []
@@ -61,6 +135,7 @@ class Provider {
       1388: "Night Shift Nurses 2",
       1389: "Night Shift Nurses 3",
       3478: "Consenting Adultery",
+      154650: "Sazanami Soushi ni Junketsu wo Sasagu",
       164240: "Kunoichi Ryoujokuden Ajisai"
     }
     const translated = auto ? translations[opts.media.id] : undefined
@@ -82,12 +157,14 @@ class Provider {
     const short = key.split(" ").slice(0, 2).join(" ")
     if (short.length >= 4) queries.push(short)
     if (key) queries.push(key)
+    let mainError: any
     const tried = new Set<string>()
     let fullPage = false
     for (const query of queries) {
       if (tried.has(query.toLowerCase()) || tried.size >= 3) continue
       tried.add(query.toLowerCase())
-      const videos = await this.videos(query)
+      let videos: SiteVideo[]
+      try { videos = await this.videos(query) } catch (e) { mainError = e; break }
       if (videos.length >= 40) fullPage = true
       for (const v of videos) {
         const id = v.titleSlug || v.slug
@@ -153,9 +230,38 @@ class Provider {
     results.sort((a, b) => b.score - a.score || tie(b.id) - tie(a.id))
     // Pass the verified alias to Seanime's title matcher for shortened catalog titles.
     if (auto && results.length && results[0].score >= 90) return [{id: results[0].id, title: original, url: results[0].url, subOrDub: "sub"}]
+    // Search the backups only when the primary source has no convincing match.
+    // An exact title beats loose suggestions, regardless of where it was found.
+    if (mainOnly) return []
+    const partialMain = !auto && results.some(x => (" " + this.key(x.title) + " ").includes(" " + key + " "))
+    if (!results.some(x => x.score >= 90) && !partialMain) {
+      // Seanime may query the Romaji title before the English one. Check
+      // both on the primary before returning a localized backup match.
+      if (auto && !translated) {
+        const other = [opts.media.romajiTitle, opts.media.englishTitle]
+          .find(t => t && this.edition(t) !== edition)
+        if (other) {
+          const primary = await this.searchSources({...opts,query:other}, true)
+          if (primary.length) return primary
+        }
+      }
+      let partial: SearchResult[] = []
+      for (const site of ["hanime","ocean"]) {
+        try {
+          const found = await this.backupSearch(site, q, auto, original)
+          const clean = found.map(x => ({id:x.id, title:x.title, url:x.url, subOrDub:"sub" as const}))
+          if (found.length && found[0].rank >= 2) return auto ? clean.slice(0,1) : clean
+          if (found.length && !partial.length) partial = clean
+        } catch (_) { /* A failed index must not prevent trying the next source. */ }
+      }
+      if (partial.length) return partial
+      if (mainError && !results.length) throw mainError
+    }
     const counts = new Map<string, number>()
     for (const x of results) counts.set(x.title, (counts.get(x.title) || 0) + 1)
-    return results.map(x => ({
+    const visible = auto || !key ? results : results.filter(x => x.score > 0 ||
+      this.key(x.title).replace(/ /g, "").includes(key.replace(/ /g, "")))
+    return visible.map(x => ({
       id: x.id, url: x.url, subOrDub: x.subOrDub,
       title: !auto && (counts.get(x.title) || 0) > 1 ? x.title + " [" + x.id + "]" : x.title
     }))
@@ -182,6 +288,8 @@ class Provider {
   }
 
   async findEpisodes(id: string) {
+    const backup = (id || "").match(/^(hanime|ocean):([a-zA-Z0-9][a-zA-Z0-9_-]{0,299})$/)
+    if (backup) return this.backupEpisodes(backup[1],backup[2])
     if (!id || !this.slug.test(id)) return []
     let videos: SiteVideo[] = []
     let expected = 0
@@ -219,13 +327,57 @@ class Provider {
     return episodes.sort((a, b) => a.number - b.number)
   }
 
+  private async alternateEpisode(title: string, number: number, sites: string[]) {
+    if (!title || !Number.isInteger(number)) return undefined
+    for (const site of sites) {
+      try {
+        const rows: BackupSeries[] = await this.backupRequest("catalog/" + site)
+        const key = this.key(title)
+        const matching = rows.filter(r => this.key(r.title) === key)
+        const exact = matching.filter(r => this.edition(r.title) === this.edition(title))
+        const candidates = exact.length ? exact : matching
+        if (candidates.length !== 1) continue
+        const item = candidates[0].episodes.find(e => e.number === number)
+        if (item && this.slug.test(item.slug)) return await this.backupServer(site, item.slug)
+      } catch (_) { /* Try the next site, preserving the original error. */ }
+    }
+    return undefined
+  }
+
   async findEpisodeServer(episode: EpisodeDetails, _server: string) {
+    const backup = (episode.id || "").match(/^(hanime|ocean):([a-zA-Z0-9][a-zA-Z0-9_-]{0,299})$/)
+    if (backup) {
+      try { return await this.backupServer(backup[1],backup[2]) }
+      catch (err) {
+        if (backup[1] === "hanime") {
+          const rows: BackupSeries[] = await this.backupRequest("catalog/hanime")
+          const row = rows.find(r => r.episodes.some(e => e.slug === backup[2] && e.number === episode.number))
+          const alternative = row && await this.alternateEpisode(row.title,episode.number,["ocean"])
+          if (alternative) return alternative
+        }
+        throw err
+      }
+    }
     if (!episode.id || !this.slug.test(episode.id)) throw new Error("Ungültige Episode")
-    const page = await this.page("/hentai/" + episode.id)
+    const alias = episode.id.match(/^(.+)-episode-(\d+)$/)
+    const fallback = () => alias && Number(alias[2]) === episode.number
+      ? this.alternateEpisode(alias[1].replace(/-/g, " "), episode.number, ["hanime","ocean"])
+      : undefined
+    let page
+    try { page = await this.page("/hentai/" + episode.id) }
+    catch (e) {
+      const alternative = await fallback()
+      if (alternative) return alternative
+      throw e
+    }
     const html = await page.text()
     const m = html.match(/<iframe\b[^>]*\bsrc=["']https:\/\/nhplayer\.com\/v\/([a-zA-Z0-9_-]{5,80})\/?["']/i)
       || html.match(/"embedUrl"\s*:\s*"https:\/\/nhplayer\.com\/v\/([a-zA-Z0-9_-]{5,80})\/?"/)
-    if (!m) throw new Error("Kein unterstützter Player auf der Episodenseite")
+    if (!m) {
+      const alternative = await fallback()
+      if (alternative) return alternative
+      throw new Error("Kein unterstützter Player auf der Episodenseite")
+    }
     let response
     try {
       const resolve = () => fetch(this.helper + m[1], {
@@ -238,10 +390,30 @@ class Provider {
         response = await resolve()
       }
     } catch (_) { throw new Error("HentaiTV.exe auf dem Seanime-PC starten und erneut laden.") }
-    if (!response.ok) throw new Error("Hentai.tv Player HTTP " + response.status)
+    if (!response.ok) {
+      const alternative = response.status !== 429 && await fallback()
+      if (alternative) return alternative
+      throw new Error("Hentai.tv Player HTTP " + response.status)
+    }
     const data = await response.json()
     if (!/^https:\/\/(?:[a-z0-9-]+\.)*(?:1hanime\.com|nhplayer\.com)\/[^\s?#]+\.mp4(?:\?[^\s]*)?$/i.test(data.url)
       || typeof data.ua !== "string" || /[\r\n]/.test(data.ua)) throw new Error("Ungültige Videoquelle")
+    // Probe through Seanime's HTTP client. A transport error alone is
+    // inconclusive. Switch only for a definite rejection of this media URL.
+    if (alias && Number(alias[2]) === episode.number) {
+      let status = 0
+      try {
+        const probe = await fetch(data.url, { headers: {
+          Range: "bytes=0-511", Referer: "https://nhplayer.com/",
+          Origin: "https://nhplayer.com", "User-Agent": data.ua
+        }, timeout: 5 })
+        status = probe.status
+      } catch (_) {}
+      if ([403,404,410].includes(status)) {
+        const alternative = await fallback()
+        if (alternative) return alternative
+      }
+    }
     return {
       server: "Default",
       headers: { Referer: "https://nhplayer.com/", Origin: "https://nhplayer.com", "User-Agent": data.ua },

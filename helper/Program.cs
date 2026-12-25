@@ -10,7 +10,7 @@ internal static class Program
     const string Base = "http://127.0.0.1:43768/";
     const string Host = "nhplayer.com";
     static readonly SemaphoreSlim PlayerSlot = new(1, 1);
-    static readonly Regex Id = new(@"\A[A-Za-z0-9_-]{5,80}\z");
+    static readonly Regex Route = new(@"\A/(?:resolve/[A-Za-z0-9_-]{5,80}|(?:hanime|ocean)/[a-zA-Z0-9][a-zA-Z0-9_-]{0,299}|catalog/(?:hanime|ocean))\z");
     static readonly Regex MediaHost = new(@"\A(?:[a-z0-9-]+\.)*(?:1hanime\.com|nhplayer\.com)\z");
     static readonly string Folder = Path.Combine(Path.GetTempPath(), "Seanime-HentaiTV-WebView");
 
@@ -58,11 +58,18 @@ internal static class Program
             res.Headers["Cache-Control"] = "no-store";
             if (req.UserHostName != "127.0.0.1:43768" || req.Headers["Origin"] != null ||
                 req.HttpMethod != "POST" || req.Headers["X-Seanime-Provider"] != "hentaitv" ||
-                !req.RawUrl!.StartsWith("/resolve/", StringComparison.Ordinal) || !Id.IsMatch(req.RawUrl[9..]))
+                !Route.IsMatch(req.RawUrl!))
             { res.StatusCode = 403; return; }
-            acquired = await PlayerSlot.WaitAsync(TimeSpan.FromSeconds(4));
-            if (!acquired) { res.StatusCode = 429; return; }
-            var data = await Resolve(req.RawUrl[9..]);
+            var parts = req.RawUrl!.Split('/');
+            object data;
+            if (parts[1] == "catalog") data = await Catalog.Get(parts[2]);
+            else if (parts[1] == "ocean") data = await Catalog.Ocean(parts[2]);
+            else
+            {
+                acquired = await PlayerSlot.WaitAsync(TimeSpan.FromSeconds(4));
+                if (!acquired) { res.StatusCode = 429; return; }
+                data = await Resolve(parts[2], parts[1] == "hanime");
+            }
             var bytes = JsonSerializer.SerializeToUtf8Bytes(data);
             res.ContentType = "application/json";
             res.ContentLength64 = bytes.Length;
@@ -79,7 +86,7 @@ internal static class Program
 
     sealed class PlayerForm : Form { protected override bool ShowWithoutActivation => true; }
 
-    static async Task<object> Resolve(string id)
+    static async Task<object> Resolve(string id, bool hanime)
     {
         // Separate, muted InPrivate WebView. Only the site's player can be navigated.
         using var form = new PlayerForm {
@@ -102,8 +109,28 @@ internal static class Program
         core.DownloadStarting += (_, e) => e.Cancel = true;
         core.NewWindowRequested += (_, e) => e.Handled = true;
         core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
+        var host = hanime ? "hanime.tv" : Host;
+        var path = (hanime ? "/videos/hentai/" : "/v/") + id;
         core.NavigationStarting += (_, e) => e.Cancel = !Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) ||
-            u.Scheme != "https" || u.Host != Host || u.AbsolutePath.TrimEnd('/') != "/v/" + id;
+            u.Scheme != "https" || u.Host != host || !u.IsDefaultPort || u.AbsolutePath.TrimEnd('/') != path;
+        if (hanime)
+        {
+            // Let the normal web player load its own first-party HLS playlist.
+            var ready = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            core.WebResourceResponseReceived += (_, e) =>
+            {
+                if (e.Response.StatusCode != 200 || e.Request.Method != "GET" ||
+                    !e.Response.Headers.Contains("Content-Type") ||
+                    !e.Response.Headers.GetHeader("Content-Type").Contains("mpegurl",StringComparison.OrdinalIgnoreCase))
+                    return;
+                if (Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var url) && url.Scheme == "https" &&
+                    url.IsDefaultPort && url.Host == "hanime.tv" && url.UserInfo.Length == 0)
+                    ready.TrySetResult(url.AbsoluteUri);
+            };
+            core.Navigate("https://hanime.tv" + path);
+            var playlist = await ready.Task.WaitAsync(TimeSpan.FromSeconds(13));
+            return new { url = playlist, ua = core.Settings.UserAgent };
+        }
         core.Navigate("https://" + Host + "/v/" + id + "/");
         const string query = """
             (() => {
@@ -124,7 +151,8 @@ internal static class Program
             if (!Uri.TryCreate(src, UriKind.Absolute, out var link) || link.Scheme != "https" ||
                 !link.IsDefaultPort || link.UserInfo.Length != 0 || !MediaHost.IsMatch(link.Host) ||
                 !link.AbsolutePath.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)) continue;
-            return new { url = link.AbsoluteUri, ua = core.Settings.UserAgent };
+            var ua = core.Settings.UserAgent;
+            return new { url = link.AbsoluteUri, ua };
         }
         throw new TimeoutException();
     }

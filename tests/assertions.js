@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict')
 const p=new Provider()
+p.backupRequest=async()=>[]
 const vids=(...names)=>names.map(title=>({title,titleSlug:title.toLowerCase().replace(/ /g,'-')}))
 async function main(){
  p.videos=async()=>vids('Example 3','Example 2','Example 1','Other THE ANIMATION')
@@ -9,7 +10,7 @@ async function main(){
  assert.deepEqual(await search('Example 3'),['example-3'])
  assert.deepEqual(await search('Example 4'),[])
  assert.deepEqual(await search('Different THE ANIMATION'),[])
- assert.equal((await search('Example',0)).length,4)
+ assert.equal((await search('Example',0)).length,3)
  assert.deepEqual(await p.search({query:'Example',dub:true}),[])
  assert.deepEqual(await search('   '),[])
  assert.deepEqual(await p.findEpisodes('bad/slug'),[])
@@ -49,6 +50,7 @@ async function main(){
  p.videos=async()=>vids('Another Ward','Bad Data','Bad Data II')
  assert.deepEqual(await search('Other Ward'),[])
  assert.deepEqual(await search('Missing Data'),[])
+ assert.deepEqual(await search('no-such-test-xyz987623',0),[])
  assert.deepEqual(await search('Bad Data III'),[])
  const literal=(title,id)=>({title,slug:id,titleSlug:id})
  p.videos=async()=>[literal('Light &#038; Shade','light-and-shade'),literal('2&#215;1','2x1')]
@@ -108,10 +110,51 @@ async function main(){
  exactPage.numberOfEpisodes=0
  assert.equal((await search("EL",0)).includes("el"),false)
  p.page=async()=>{throw Error('unavailable')}
- assert.equal((await search("EL",0)).length,40)
+ assert.equal((await search("EL",0)).length,0)
  p.videos=async()=>[literal("Unrelated Title","unrelated-title"),literal("Example Story Works","example-story-works")]
  assert.deepEqual(await search("Example Story Works: Another 24 Ji"),["example-story-works"])
  assert.deepEqual(await search("Example Story Works 3"),[])
+ // Test source order with isolated catalogs, without live network requests.
+ const loader = new Provider()
+ let calls=[]
+ const han=[{title:'Demo Show',episodes:[{slug:'demo-show-1',number:1}]}]
+ const sea=[{title:'Demo Show',episodes:[{slug:'demo-1',number:1},{slug:'demo-2',number:2}]}]
+ loader.backupRequest=async path=>{
+  calls.push(path)
+  if(path==='catalog/hanime')return han
+  if(path==='catalog/ocean')return sea
+  if(path==='hanime/demo-show-1')return {url:'https://hanime.tv/playlist/sample',ua:'agent'}
+  if(path==='ocean/demo-2')return {url:'https://w1.hentaiocean.com/video/h264/demo.mp4',ua:'agent'}
+  throw Error('unknown')
+ }
+ const req={query:'Demo Show',media:{id:42}}
+ loader.videos=async()=>vids('Demo Show')
+ assert.equal((await loader.search(req))[0].id,'demo-show')
+ assert.deepEqual(calls,[])
+ loader.videos=async()=>[]
+ assert.equal((await loader.search(req))[0].id,'hanime:demo-show-1')
+ assert.deepEqual(calls,['catalog/hanime'])
+ calls=[]
+ han[0].title='Another Show'
+ assert.equal((await loader.search(req))[0].id,'ocean:demo-1')
+ assert.deepEqual(calls,['catalog/hanime','catalog/ocean'])
+ han[0].title='Demo Show'
+ const en=await loader.findEpisodes('ocean:demo-1')
+ assert.deepEqual(en.map(e=>e.number),[1,2])
+ assert.equal((await loader.findEpisodeServer(en[1],'Default')).videoSources[0].type,'mp4')
+ const eh=await loader.findEpisodes('hanime:demo-show-1')
+ assert.equal((await loader.findEpisodeServer(eh[0],'Default')).videoSources[0].type,'m3u8')
+ assert.deepEqual(await loader.findEpisodes('hanime:invalid/id'),[])
+ assert.equal(await loader.alternateEpisode('Demo Show',3,['hanime','ocean']),undefined)
+ loader.videos=async q=>q==='Local Title'?vids('Local Title'):[]
+ calls=[]
+ assert.equal((await loader.search({query:'Demo Show',media:{id:42,romajiTitle:'Demo Show',englishTitle:'Local Title'}}))[0].id,'local-title')
+ assert.deepEqual(calls,[])
+ const resolve=loader.backupRequest
+ loader.backupRequest=async path=>{if(path==='catalog/hanime')throw Error('offline');return resolve(path)}
+ assert.equal((await loader.search(req))[0].id,'ocean:demo-1')
+ loader.backupRequest=async()=>({url:'https://hanime.tv.invalid/watch',ua:'agent'})
+ await assert.rejects(loader.findEpisodeServer(en[1],'Default'),/Videoquelle/)
  console.log('Offline provider tests passed')
 }
 main()

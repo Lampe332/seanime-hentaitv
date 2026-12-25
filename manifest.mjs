@@ -12,7 +12,7 @@ const manifest = {
   id: "hentaitv", name: "Hentai.tv", version,
   manifestURI: repository ? "https://github.com/" + repository + "/releases/latest/download/hentaitv.json" : "",
   language: "typescript", type: "onlinestream-provider",
-  description: "Unofficial 18+ streaming provider for Hentai.tv. Requires HentaiTV.exe on the Windows x64 Seanime server.",
+  description: "18+ · Hentai.tv → Hanime → HentaiOcean. Requires the 2.3 Windows x64 helper. Unofficial.",
   author: "Nick", lang: "en", website: "https://hentai.tv/",
   icon: "data:image/png;base64," + readFileSync("assets/icon.png").toString("base64"),
   payload: text("provider.ts")

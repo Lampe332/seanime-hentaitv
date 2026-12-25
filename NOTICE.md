@@ -1,6 +1,6 @@
 # Third-party notices
 
-This is an independent extension. Seanime and Hentai.tv do not sponsor or maintain it.
+This is an independent extension. Seanime, Hentai.tv, Hanime and HentaiOcean do not sponsor or maintain it.
 
 The [Hentai.tv favicon](https://hentai.tv/favicon.ico) identifies the source. The ICO is unchanged. The PNG is its embedded 48 × 48 image. The name and artwork belong to their respective owners. No permission to reuse the artwork is asserted.
 

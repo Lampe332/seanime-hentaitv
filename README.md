@@ -2,9 +2,11 @@
 
 # Hentai.tv for Seanime
 
-An unofficial **18+ streaming provider for Windows x64**. It matches AniList titles with Hentai.tv, loads episode lists and resolves playback through a local WebView2 helper. The tested titles required no site login or API key.
+An unofficial **18+ streaming provider for Windows x64**. It checks Hentai.tv first, then Hanime, then HentaiOcean. One provider in Seanime handles all three sources. The tested titles required no site login or API key.
 
 ## Install
+
+**Updating from 2.2?** Exit the old tray app first and replace both the JSON and the helper. The new sources require the 2.3 helper.
 
 1. Download the Windows ZIP from **Releases**, extract it and start `HentaiTV.exe` on the PC hosting Seanime. Look for the H icon in the system tray.
 2. Copy the link to the separate `hentaitv.json` release asset into Seanime's extension installer. For local installation, copy the JSON from the ZIP into `%APPDATA%\Seanime\extensions` and restart Seanime.
@@ -14,9 +16,13 @@ The helper requires [WebView2 Runtime](https://developer.microsoft.com/microsoft
 
 ## How it works
 
-Seanime requests the catalog and episode pages. The helper accepts player IDs on `127.0.0.1:43768`, opens the embedded player in a muted InPrivate WebView2 window, reads the playlist entry and closes the window. The third-party player can make network requests, including advertising requests. Playback URLs are temporary. If one expires, refresh the source. Servers that deny loopback access cannot use this helper.
+The provider looks for a title on Hentai.tv. Before falling back, it can also try the other AniList title. If no confident match is found, it checks the public Hanime index and then the HentaiOcean index. The helper caches each index in memory for 15 minutes. Manual search displays the backup source next to its title.
 
-Tested with Seanime Denshi 3.10.5 on Windows x64. Only supported NHPlayer MP4 sources are handled. Some seasons appear as one file, so progress may differ from AniList. The site may change or have damaged files. Use only content you are authorized to access.
+If a numbered main episode is missing or its MP4 returns HTTP 403, 404 or 410 to a small range request, the provider looks for a matching series and episode number on the backups. A failing Hanime lookup can continue to HentaiOcean. This does not repair a damaged file or switch streams mid-playback. A compilation and a series split into episodes may have different numbering. Manual mappings and cached results can affect selection.
+
+The Windows helper accepts local requests on `127.0.0.1:43768`. It reads the regular player playlist in a muted InPrivate WebView2 window for NHPlayer and Hanime. For HentaiOcean it uses the site's listed MP4 mirrors. Pages may load third-party resources, including ads. Playback URLs are temporary. Refresh the source if one expires. Servers that deny loopback access cannot use this helper.
+
+Tested with Seanime Denshi 3.10.5 on Windows x64. Use only content you are authorized to access. Availability depends on the source and on Seanime's release status for each title.
 
 ## Update or remove
 
