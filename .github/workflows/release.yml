@@ -6,11 +6,12 @@ on:
         description: "Create an unpublished GitHub release draft"
         required: true
         type: boolean
-        default: true
+        default: false
 permissions:
   contents: read
 jobs:
   windows:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: windows-latest
     permissions:
       contents: write
@@ -33,7 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $manifest = Get-Content dist/hentaitv.json -Raw | ConvertFrom-Json
+          $manifest = Get-Content dist/release/hentaitv-bundle.json -Raw | ConvertFrom-Json
           $tag = "v" + $manifest.version
-          $archive = "dist/HentaiTV-$tag-win-x64.zip"
-          gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --title "Hentai.tv $tag for Seanime" --notes-file RELEASE.md dist/hentaitv-bundle.json dist/marketplace.json $archive dist/hentaitv.json dist/SHA256SUMS.txt
+          $assets = @("dist/release/hentaitv-bundle.json", "dist/release/marketplace.json", "dist/release/SHA256SUMS.txt")
+          gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --title "Hentai.tv $tag for Seanime" --notes-file RELEASE.md @assets

@@ -1,13 +1,12 @@
 using System.Net;
 using System.Net.Http;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 
 // Read the same public indexes as the websites. No user queries leave the PC here.
 internal static class Catalog
 {
     private static readonly HttpClient Http = new(new HttpClientHandler {
-        AutomaticDecompression = DecompressionMethods.All, UseCookies = false, AllowAutoRedirect = false
+        AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate, UseCookies = false, AllowAutoRedirect = false
     }) { Timeout = TimeSpan.FromSeconds(14), MaxResponseContentBufferSize = 16000000 };
     private static readonly Regex Slug = new(@"\A[a-zA-Z0-9][a-zA-Z0-9_-]{0,299}\z");
     private static readonly Regex Episode = new(@"^(.*?)(?:\s+(?:Episode|Ep\.?)\s*|\s+)(\d{1,3})$", RegexOptions.IgnoreCase);
@@ -15,7 +14,20 @@ internal static class Catalog
         href="(?:https://hentaiocean\.com)?/watch/([a-z0-9_-]+)"[^>]*>.{0,800}?<img[^>]+alt="([^"]+)"
         """, RegexOptions.Singleline | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(2));
     private static readonly Dictionary<string,(DateTime until, Task<object> value)> Cache = new();
-    private sealed record Entry(string title, string slug, int number);
+
+    private sealed class HanimeIndex { public HanimeVideo[] data { get; set; } = []; }
+    private sealed class HanimeVideo
+    {
+        public string? slug { get; set; }
+        public string? name { get; set; }
+    }
+    private sealed class OceanPage
+    {
+        public OceanInfo[] info { get; set; } = [];
+        public OceanMirror[] mirrors { get; set; } = [];
+    }
+    private sealed class OceanInfo { public string? urlname { get; set; } }
+    private sealed class OceanMirror { public string? mirrorurl { get; set; } }
 
     // Accessed on the WinForms message loop. Share an in-flight request between searches.
     public static Task<object> Get(string site)
@@ -45,11 +57,11 @@ internal static class Catalog
 
     private static async Task<object> Load(string site)
     {
-        var entries = new List<Entry>();
+        var entries = new List<(string title, string slug, int number)>();
         void Add(string? slug,string? raw)
         {
             if (slug == null || !Slug.IsMatch(slug) || string.IsNullOrWhiteSpace(raw)) return;
-            var title = WebUtility.HtmlDecode(raw).Trim();
+            var title = WebUtility.HtmlDecode(raw!).Trim();
             var m = Episode.Match(title);
             int n = 1;
             if (m.Success && m.Groups[1].Length > 0)
@@ -57,14 +69,13 @@ internal static class Catalog
                 n = int.Parse(m.Groups[2].Value);
                 title = m.Groups[1].Value.TrimEnd(' ', '-');
             }
-            if (title.Length != 0) entries.Add(new(title,slug,n));
+            if (title.Length != 0) entries.Add((title,slug,n));
         }
         if (site == "hanime")
         {
             var json = await Read("https://guest.freeanimehentai.net/api/v11/search_hvs", "https://hanime.tv/");
-            using var doc = JsonDocument.Parse(json);
-            foreach (var v in doc.RootElement.GetProperty("data").EnumerateArray())
-                Add(v.GetProperty("slug").GetString(),v.GetProperty("name").GetString());
+            var root = Compat.Json().Deserialize<HanimeIndex>(json);
+            foreach (var video in root.data) Add(video.slug, video.name);
         }
         else if (site == "ocean")
         {
@@ -75,7 +86,7 @@ internal static class Catalog
         return entries.GroupBy(x=>x.title,StringComparer.OrdinalIgnoreCase).Select(g=>new {
             title=g.Key,
             episodes=g.OrderBy(x=>x.number).ThenBy(x=>x.slug,StringComparer.Ordinal)
-                .DistinctBy(x=>x.number).Select(x=>new {x.slug,x.number}).ToArray()
+                .GroupBy(x=>x.number).Select(items=>items.First()).Select(x=>new {x.slug,x.number}).ToArray()
         }).ToArray();
     }
 
@@ -83,12 +94,11 @@ internal static class Catalog
     {
         var html = await Read("https://hentaiocean.com/watch/"+slug, "https://hentaiocean.com/");
         var match = Regex.Match(html, @"var\s+jsondata\s*=\s*(\{[^\r\n]+\})",RegexOptions.None,TimeSpan.FromSeconds(1));
-        using var doc = JsonDocument.Parse(match.Groups[1].Value);
-        var root = doc.RootElement;
-        if (root.GetProperty("info")[0].GetProperty("urlname").GetString()!=slug) throw new InvalidDataException();
-        foreach (var mirror in root.GetProperty("mirrors").EnumerateArray())
+        var root = Compat.Json().Deserialize<OceanPage>(match.Groups[1].Value);
+        if (root.info.FirstOrDefault()?.urlname != slug) throw new InvalidDataException();
+        foreach (var mirror in root.mirrors)
         {
-            var address=mirror.GetProperty("mirrorurl").GetString();
+            var address = mirror.mirrorurl;
             if (!Uri.TryCreate(address,UriKind.Absolute,out var u) || u.Scheme!="https" ||
                 u.Host is not ("w1.hentaiocean.com" or "w2.hentaiocean.com") ||
                 u.AbsolutePath is not ("/play" or "/universal")) continue;

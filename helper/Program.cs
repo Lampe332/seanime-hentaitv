@@ -1,15 +1,20 @@
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using System.Diagnostics;
 using System.Net;
-
-using System.Text.Json;
+using System.Text;
 using System.Text.RegularExpressions;
 
 internal static class Program
 {
     static bool managed;
     static string address = "127.0.0.1:43768";
-    static long leaseUntil;
+    static readonly Stopwatch Lease = new();
+    static long leaseDuration = 15000;
+#if SEANIME_BUNDLE
+    static readonly string SessionPath = "/session/" + typeof(Program).Assembly.GetName().Version.ToString(3);
+    static Task<int>? runtimeCheck;
+#endif
     const string Host = "nhplayer.com";
     static readonly SemaphoreSlim PlayerSlot = new(1, 1);
     static readonly Regex Route = new(@"\A/(?:resolve/[A-Za-z0-9_-]{5,80}|(?:hanime|ocean)/[a-zA-Z0-9][a-zA-Z0-9_-]{0,299}|catalog/(?:hanime|ocean))\z");
@@ -19,25 +24,33 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
-        managed = args is ["--seanime"];
-        if (args.Length != 0 && !managed) { Environment.ExitCode = 2; return; }
+        managed = args.Length == 1 && args[0] == "--seanime";
+#if SEANIME_BUNDLE
+        // The bundled helper is controlled entirely by the Seanime plugin.
+        if (!managed) { Environment.ExitCode = 2; return; }
+#else
+        if (args.Length != 0) { Environment.ExitCode = 2; return; }
+#endif
         if (managed) address = "127.0.0.1:43769";
         using var mutex = new Mutex(true, @"Local\Seanime-HentaiTV-WebView" + (managed ? "-Managed" : ""), out var first);
         if (!first) return;
+        CoreWebView2Environment.SetLoaderDllFolderPath(AppDomain.CurrentDomain.BaseDirectory);
         Application.EnableVisualStyles();
         using var listener = new HttpListener();
         listener.Prefixes.Add("http://" + address + "/");
         try { listener.Start(); }
         catch (HttpListenerException e) { Environment.ExitCode = e.ErrorCode; return; }
+#if !SEANIME_BUNDLE
+        // Only the separately built manual EXE needs a tray menu to quit.
         using var artwork = typeof(Program).Assembly.GetManifestResourceStream("HentaiTV.ico");
         using var icon = artwork == null ? Icon.ExtractAssociatedIcon(Application.ExecutablePath) : new Icon(artwork);
         using var tray = new NotifyIcon { Icon = icon ?? SystemIcons.Application, Text = "Hentai.tv für Seanime · " + Application.ProductVersion, Visible = true };
         using var menu = new ContextMenuStrip();
         menu.Items.Add("Seanime · Hentai.tv " + Application.ProductVersion).Enabled = false;
         menu.Items.Add(new ToolStripSeparator());
-        if (managed) menu.Items.Add("Von Seanime gestartet").Enabled = false;
         menu.Items.Add("Hentai.tv beenden", null, (_, _) => Application.Exit());
         tray.ContextMenuStrip = menu;
+#endif
         var context = new WindowsFormsSynchronizationContext();
         SynchronizationContext.SetSynchronizationContext(context);
         // The lifecycle belongs to the plugin, including reloads and server crashes.
@@ -45,15 +58,14 @@ internal static class Program
         using var timer = new System.Windows.Forms.Timer { Interval = 500 };
         if (managed)
         {
-            leaseUntil = Environment.TickCount64 + 15000;
+            Lease.Start();
             timer.Tick += (_, _) => {
-                if (Environment.TickCount64 >= leaseUntil) Application.Exit();
+                if (Lease.ElapsedMilliseconds >= leaseDuration) Application.Exit();
             };
             timer.Start();
         }
         _ = Listen(listener);
         Application.Run();
-        tray.Visible = false;
     }
 
     static async Task Listen(HttpListener listener)
@@ -77,12 +89,23 @@ internal static class Program
             if (req.UserHostName != address || req.Headers["Origin"] != null ||
                 req.HttpMethod != "POST" || req.Headers["X-Seanime-Provider"] != "hentaitv")
             { res.StatusCode = 403; return; }
-            if (managed && req.RawUrl == "/session")
+#if SEANIME_BUNDLE
+            // Stay responsive while the user decides about a missing runtime.
+            // A different release must not keep this helper alive during updates.
+            if (managed && req.RawUrl == SessionPath)
             {
-                leaseUntil = Environment.TickCount64 + 9000;
-                res.StatusCode = 204;
+                leaseDuration = 9000;
+                Lease.Restart();
+                runtimeCheck ??= Task.Run(WebViewRuntime.Ensure);
+                if (!runtimeCheck.IsCompleted) await Task.WhenAny(runtimeCheck, Task.Delay(100));
+                if (!runtimeCheck.IsCompleted) { res.StatusCode = 202; return; }
+                int code = await runtimeCheck;
+                res.StatusCode = code == 0 ? 204 : 500 + code;
                 return;
             }
+            if (runtimeCheck == null || runtimeCheck.Status != TaskStatus.RanToCompletion || runtimeCheck.Result != 0)
+            { res.StatusCode = 503; return; }
+#endif
             if (!Route.IsMatch(req.RawUrl!)) { res.StatusCode = 403; return; }
             var parts = req.RawUrl!.Split('/');
             object data;
@@ -94,10 +117,10 @@ internal static class Program
                 if (!acquired) { res.StatusCode = 429; return; }
                 data = await Resolve(parts[2], parts[1] == "hanime");
             }
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(data);
+            var bytes = Encoding.UTF8.GetBytes(Compat.Json().Serialize(data));
             res.ContentType = "application/json";
             res.ContentLength64 = bytes.Length;
-            await res.OutputStream.WriteAsync(bytes);
+            await res.OutputStream.WriteAsync(bytes, 0, bytes.Length);
         }
         catch (TimeoutException) { res.StatusCode = 504; }
         catch { try { res.StatusCode = 502; } catch (InvalidOperationException) { } }
@@ -145,7 +168,7 @@ internal static class Program
             {
                 if (e.Response.StatusCode != 200 || e.Request.Method != "GET" ||
                     !e.Response.Headers.Contains("Content-Type") ||
-                    !e.Response.Headers.GetHeader("Content-Type").Contains("mpegurl",StringComparison.OrdinalIgnoreCase))
+                    e.Response.Headers.GetHeader("Content-Type").IndexOf("mpegurl",StringComparison.OrdinalIgnoreCase) < 0)
                     return;
                 if (Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var url) && url.Scheme == "https" &&
                     url.IsDefaultPort && url.Host == "hanime.tv" && url.UserInfo.Length == 0)
@@ -171,7 +194,7 @@ internal static class Program
         for (int i = 0; i < 54; i++)
         {
             await Task.Delay(250);
-            var src = JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync(query).WaitAsync(TimeSpan.FromSeconds(2)));
+            var src = Compat.Json().Deserialize<string>(await core.ExecuteScriptAsync(query).WaitAsync(TimeSpan.FromSeconds(2)));
             if (!Uri.TryCreate(src, UriKind.Absolute, out var link) || link.Scheme != "https" ||
                 !link.IsDefaultPort || link.UserInfo.Length != 0 || !MediaHost.IsMatch(link.Host) ||
                 !link.AbsolutePath.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)) continue;

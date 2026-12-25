@@ -1,75 +1,130 @@
-// Template for one Seanime marketplace plugin. The generator inserts a local,
-// versioned bundle of the provider and .NET files, without remote code downloads.
+// The build embeds the provider, helper and notices. Only a missing WebView2 runtime requires Microsoft setup.
 function init() {
   $ui.register(function (ctx) {
     const version = "__VERSION__"
     const providerId = "hentaitv-managed"
-    const command = "C:/Program Files/dotnet/dotnet.exe"
-    const session = "http://127.0.0.1:43769/session"
+    const launch = __LAUNCH__
+    const session = __SESSION__
     const notify = message => ctx.toast.error("Hentai.tv · " + message)
+    const files = __FILES__
+    const manifest = __PROVIDER__
     let ready = false
     let pending = false
+    let stopped = false
     let failures = 0
-
-    function heartbeat() {
-      if (pending) return
-      pending = true
-      fetch(session, {
-        method:"POST", headers:{"X-Seanime-Provider":"hentaitv"}, body:"{}", timeout:3
-      }).then(r => {
-        pending = false
-        if (r.status !== 204) { failed(); return }
-        ready = true
-        failures = 0
-      }).catch(() => { pending = false; failed() })
+    let destination
+    let setupChecks = 0
+    let retried = false
+    const runtimeErrors = {
+      41: "Cannot check WebView2. Start Seanime as a standard user.",
+      42: "Microsoft WebView2 setup file unavailable. Reload the plugin.",
+      43: "Microsoft WebView2 installer verification failed. Setup was cancelled.",
+      44: "Microsoft WebView2 setup failed. Check Windows installation policies and reload the plugin.",
+      45: "WebView2 setup timed out. Wait for Microsoft setup to finish, then reload the plugin.",
+      46: "Microsoft setup finished but WebView2 is still unavailable. Restart Seanime.",
+      47: "WebView2 setup was declined. Reload this plugin when you are ready to install it."
     }
+
+    function stop(message) {
+      if (!stopped) notify(message)
+      stopped = true
+    }
+
+    function start() {
+      try {
+        $osExtra.asyncCmd(...launch).run(function (_, err, exitCode) {
+          if (typeof exitCode !== "number" || exitCode === 0) return
+          stop(exitCode === 20 ? "Helper verification failed. Reload the plugin." :
+            "Helper could not start (" + exitCode + "). Check Windows PowerShell and port 43769.")
+        })
+      } catch (_) {
+        stop("Cannot start the helper. Check the system grant and Windows PowerShell.")
+      }
+    }
+
+    function put(file, content) {
+      let bytes
+      try {
+        bytes = $os.readFile(file)
+      } catch (readError) {
+        // A localized Windows error cannot reliably distinguish a missing file
+        // from access denied. Only a successful exclusive create proves absence.
+        try {
+          $os.openFile(file, $os.O_CREATE | $os.O_EXCL | $os.O_WRONLY, 384).close()
+        } catch (_) {
+          throw new Error("Cannot read or create " + $filepath.base(file) + ". Check file permissions.")
+        }
+      }
+      if (bytes && Buffer.from(bytes).toString("base64") === content) return false
+      $os.writeFile(file, Buffer.from(content, "base64"), 384)
+      if (Buffer.from($os.readFile(file)).toString("base64") !== content)
+        throw new Error("Installation check failed for " + $filepath.base(file))
+      return true
+    }
+
+    function activate() {
+      // Only register a working provider. A normal restart must respect a
+      // manually disabled provider and never show the activation dialog again.
+      const changed = put(destination, Buffer.from(manifest, "utf8").toString("base64"))
+      if (!changed) return
+      ctx.extensions.enable(providerId)
+        .then(() => ctx.toast.success("Hentai.tv is ready. Select Hentai.tv in Online Streaming (Sub)."))
+        .catch(() => ctx.toast.info("Hentai.tv · Activation was not confirmed. Check Extensions before streaming."))
+    }
+
     function failed() {
       failures++
-      if (failures === 6) notify(ready ? "Helper stopped. Reload the plugin to start it again." :
-        "Helper unavailable. Check .NET 8 Desktop x64, WebView2 and port 43769.")
+      // A previous release may hold the mutex until its last heartbeat expires.
+      if (!ready && !retried && !setupChecks && failures === 7) {
+        retried = true
+        start()
+      }
+      if (failures === (ready || setupChecks ? 6 : 12)) stop(ready
+        ? "Helper stopped. Reload Hentai.tv Auto-Start to restart it."
+        : "Helper unavailable. Check Windows PowerShell and port 43769, then reload the plugin.")
     }
+
+    function heartbeat() {
+      if (pending || stopped) return
+      pending = true
+      fetch(session, {
+        method: "POST", headers: {"X-Seanime-Provider":"hentaitv"}, body: "{}", timeout: 3
+      }).then(response => {
+        pending = false
+        if (stopped) return
+        if (response.status === 202) {
+          failures = 0
+          if (++setupChecks === 2) ctx.toast.info("Hentai.tv · Check the WebView2 setup prompt on your Windows server.")
+          if (setupChecks > 180) stop(runtimeErrors[45])
+          return
+        }
+        const issue = runtimeErrors[response.status - 500]
+        if (issue) { stop(issue); return }
+        if (response.status !== 204) { failed(); return }
+        failures = 0
+        if (ready) return
+        ready = true
+        try { activate() } catch (e) {
+          stopped = true
+          notify(String(e).slice(0, 250))
+        }
+      }).catch(() => { pending = false; failed() })
+    }
+
     function install() {
       if (typeof $os === "undefined" || $os.platform !== "windows" || $os.arch !== "amd64")
-        throw new Error("Windows x64 and the system permission are required.")
+        throw new Error("Windows x64 and the system permission are required. Strict mode is unsupported.")
       const config = $filepath.toSlash($os.configDir())
       if (!/^[A-Za-z]:\/Users\/[^/\\]+\/AppData\/Roaming$/i.test(config))
         throw new Error("Only the standard Windows AppData location is supported.")
       const directory = config + "/Seanime/HentaiTV/" + version
-      const destination = config + "/Seanime/extensions/" + providerId + ".json"
-      const files = __FILES__
-      const manifest = __PROVIDER__
-      function same(file, expected) {
-        let bytes
-        try { bytes = $os.readFile(file) }
-        catch (e) {
-          if (/cannot find|not found|no such file|nicht finden|does not exist/i.test(String(e))) return false
-          throw e
-        }
-        return Buffer.from(bytes).toString("base64") === expected
-      }
-      function put(file, content) {
-        if (same(file, content)) return false
-        $os.writeFile(file, Buffer.from(content,"base64"), 384)
-        if (!same(file,content)) throw new Error("Installation check failed for " + $filepath.base(file))
-        return true
-      }
-      $os.mkdirAll(directory,448)
+      destination = config + "/Seanime/extensions/" + providerId + ".json"
+      $os.mkdirAll(directory, 448)
       for (const name of Object.keys(files)) put(directory + "/" + name, files[name])
-      const changed = put(destination, Buffer.from(manifest, "utf8").toString("base64"))
-      const process = $osExtra.asyncCmd(command, "exec", directory + "/HentaiTV.dll", "--seanime")
-      process.run(function (_,err,exitCode) {
-        if (typeof exitCode === "number" && exitCode !== 0) notify("Helper exited with code " + exitCode)
-      })
-      ctx.setInterval(heartbeat,2000)
-      ctx.setTimeout(heartbeat,700)
-      // Ask Seanime to activate the provider through its own consent dialog.
-      // This is deliberately deferred until the plugin has finished loading.
-      if (changed) ctx.setTimeout(function () {
-        ctx.extensions.enable(providerId)
-          .then(() => ctx.toast.success("Hentai.tv · Provider enabled"))
-          .catch(() => ctx.toast.info("Hentai.tv · Reload extensions after enabling the provider."))
-      }, 900)
+      start()
+      ctx.setInterval(heartbeat, 2000)
+      ctx.setTimeout(heartbeat, 700)
     }
-    try { install() } catch (e) { notify(String(e).slice(0,250)) }
+    try { install() } catch (e) { notify(String(e).slice(0, 250)) }
   })
 }

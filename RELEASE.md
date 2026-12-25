@@ -1,13 +1,30 @@
-# Hentai.tv Auto-Start · 2.4.0
+# Hentai.tv Auto-Start 2.5.0
 
-Windows x64 · Unofficial 18+ extension for Seanime
+**The last NSFW streaming extension you’ll ever need for Seanime.**
 
-## One download
+18+ only · Windows x64 · Unofficial
 
-Use **hentaitv-bundle.json** in the extension installer or choose **Hentai.tv Auto-Start** in a marketplace carrying this version. Grant the plugin permissions and approve activation of **hentaitv-managed** when prompted. Select **Hentai.tv** under Online Streaming.
+Hentai.tv, Hanime and HentaiOcean now share one install. Select Hentai.tv in Online Streaming and the provider checks the other sources when an episode is missing or a link fails its HTTP check. The bundled helper starts and stops with the Seanime server without a separate tray icon.
 
-The bundle includes the provider, helper and notices. The helper starts with the plugin, runs in the Windows tray and exits about 7–10 seconds after the plugin unloads or the Seanime server stops. Closing a window while keeping the server running does not stop it.
+## Install
 
-Requires the standard Windows Seanime data folder, .NET 8 Desktop Runtime x64 and WebView2. The helper is unsigned. Review its file paths and command before granting access. Strict mode does not support this plugin.
+1. Choose **Hentai.tv Auto-Start** in a marketplace carrying this version or paste this URL into Seanime’s extension installer.
 
-The separate hentaitv.json and Windows ZIP remain available for manual installations. Do not install both variants unless you need both. See the README for permission details, upgrades and removal.
+   ```text
+   https://github.com/Lampe332/seanime-hentaitv/releases/latest/download/hentaitv-bundle.json
+   ```
+
+2. Select **Grant → Grant permissions**. Only if Microsoft WebView2 is missing, confirm the included Microsoft online setup on the server PC.
+3. Select **Allow** when Seanime asks to enable Hentai.tv. In **Online Streaming**, select **Sub → Hentai.tv**.
+
+Windows 11 x64 or Windows 10 22H2 x64 with standard Windows and Seanime paths is required. The helper uses the .NET Framework included in Windows. No .NET 8 installation is needed. The package contains a signed Microsoft bootstrapper. Installing the shared WebView2 runtime requires internet access.
+
+A fixed Windows PowerShell command checks and starts the unsigned helper. Review the grant when upgrading from a test build. Secure mode can ask additional questions. Strict mode is unsupported.
+
+**Coming from [v2.3.1](https://github.com/Lampe332/seanime-hentaitv/releases/tag/v2.3.1)?** Exit the old tray helper and remove the manual and Standalone providers before switching.
+
+Only `hentaitv-bundle.json` is installable. The other assets are the marketplace index and SHA-256 checksums.
+
+## Tested on Seanime Denshi 3.10.5
+
+Fresh install and full server restart passed. Five episodes played across all three sources, with audio and video checked at the start, 65% and 95%. The missing-WebView2 flow was simulated. The test PC already had WebView2.
