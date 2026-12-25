@@ -12,7 +12,9 @@ const manifest = {
   language: "typescript", type: "onlinestream-provider",
   description: "18+ · Hentai.tv → Hanime → HentaiOcean. Manual build. Requires the matching Windows x64 helper. Unofficial.",
   author: "Nick", lang: "en", website: "https://hentai.tv/",
-  icon: "data:image/png;base64," + readFileSync("assets/icon.png").toString("base64"),
+  icon: "https://raw.githubusercontent.com/Lampe332/seanime-hentaitv/5841e9d4834c9c085b5b04481c72ca578bc16eb7/assets/icon.png",
+  readme: "https://github.com/Lampe332/seanime-hentaitv#readme",
+  notes: "For adults only. Select Hentai.tv in Online Streaming and choose Sub. The manual edition requires the matching Windows helper.",
   payload: text("provider.ts")
 }
 mkdirSync("dist", {recursive:true})

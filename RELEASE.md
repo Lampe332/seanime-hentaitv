@@ -1,10 +1,12 @@
-# Hentai.tv Auto-Start 2.5.0
-
-**The last NSFW streaming extension you’ll ever need for Seanime.**
+# Hentai.tv Auto-Start 2.5.1
 
 18+ only · Windows x64 · Unofficial
 
-Hentai.tv, Hanime and HentaiOcean now share one install. Select Hentai.tv in Online Streaming and the provider checks the other sources when an episode is missing or a link fails its HTTP check. The bundled helper starts and stops with the Seanime server without a separate tray icon.
+- The permissions dialog now lists six paths instead of 23. Helper files are grouped by exact name.
+- Auto-Start no longer requests permission to manage extensions. This removes the second “Allow” prompt for provider activation.
+- Both entries use a PNG icon and include setup notes and a documentation link.
+
+**Upgrading from 2.5.0?** Update Auto-Start and review the changed permissions once. Keep both entries enabled. Auto-Start runs the Windows helper and Hentai.tv supplies the streams.
 
 ## Install
 
@@ -15,7 +17,7 @@ Hentai.tv, Hanime and HentaiOcean now share one install. Select Hentai.tv in Onl
    ```
 
 2. Select **Grant → Grant permissions**. Only if Microsoft WebView2 is missing, confirm the included Microsoft online setup on the server PC.
-3. Select **Allow** when Seanime asks to enable Hentai.tv. In **Online Streaming**, select **Sub → Hentai.tv**.
+3. Select **Online Streaming → Sub → Hentai.tv**. If it is missing after setup, restart the server once. Enable it manually if previously disabled.
 
 Windows 11 x64 or Windows 10 22H2 x64 with standard Windows and Seanime paths is required. The helper uses the .NET Framework included in Windows. No .NET 8 installation is needed. The package contains a signed Microsoft bootstrapper. Installing the shared WebView2 runtime requires internet access.
 
@@ -25,6 +27,6 @@ A fixed Windows PowerShell command checks and starts the unsigned helper. Review
 
 Only `hentaitv-bundle.json` is installable. The other assets are the marketplace index and SHA-256 checksums.
 
-## Tested on Seanime Denshi 3.10.5
+## Verification
 
-Fresh install and full server restart passed. Five episodes played across all three sources, with audio and video checked at the start, 65% and 95%. The missing-WebView2 flow was simulated. The test PC already had WebView2.
+The Windows build passed offline provider tests, simulated installation and restart checks, and package verification. Live playback in Seanime was not retested for this patch.

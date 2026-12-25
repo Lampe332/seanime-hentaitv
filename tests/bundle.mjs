@@ -13,7 +13,11 @@ const store=new Map()
 const calls=[],messages=[],enabled=[],posts=[],writes=[]
 const config="C:/Users/Test Name/AppData/Roaming"
 function permitted(paths,key){
-  return paths.some(x=>x.replace("$CONFIG",config)===key)
+  return paths.some(pattern=>{
+    const x=pattern.replace("$CONFIG",config)
+    const group=x.match(/^(.+\/)\{([A-Za-z0-9._,-]+)\}$/)
+    return group ? group[2].split(",").some(name=>group[1]+name===key) : x===key
+  })
 }
 const commands=allow.commandScopes
 assert.equal(commands.length,1)
@@ -93,7 +97,19 @@ async function mock(options={}){
 await mock()
 assert.deepEqual(messages,[])
 assert.equal(calls.length,1)
-assert.equal(enabled[0],"hentaitv-managed")
+assert.deepEqual(enabled,[])
+assert.deepEqual(m.plugin.permissions.scopes,["system"])
+assert(!m.payload.includes("ctx.extensions"))
+assert(!m.payload.includes("extensions.enable"))
+assert.equal(allow.readPaths[0],"$CONFIG/")
+assert.equal(allow.readPaths.length,3)
+assert.equal(allow.writePaths.length,3)
+assert(!allow.writePaths.includes("$CONFIG/"))
+for (const paths of [allow.readPaths,allow.writePaths]) {
+  assert(paths.every(p=>!p.includes("*")))
+  for(const denied of ["/Seanime/extensions/other.json","/Seanime/HentaiTV/"+m.version+"/other.exe","/Seanime/HentaiTV/0.0.1/HentaiTV.exe"])
+    assert(!permitted(paths,config+denied))
+}
 const id=config+"/Seanime/extensions/hentaitv-managed.json"
 // Neither first install nor updates may introduce a legacy provider.
 const extensionRoot=config+"/Seanime/extensions/"
@@ -116,12 +132,19 @@ writes.length=0
 await mock()
 assert.deepEqual(messages,[])
 assert.deepEqual(writes,[])
-assert.equal(enabled.length,1)
+assert.equal(enabled.length,0)
 assert.equal(calls.length,2)
 assert(posts.length>=2)
 assert(!provider.payload.includes("HentaiTV.exe"))
 assert.equal(provider.manifestURI,"")
 assert.equal(provider.icon,m.icon)
+for(const item of [m,provider]){
+ assert.match(item.icon,/^https:\/\/raw\.githubusercontent\.com\/.+\.png$/)
+ assert.match(item.readme,/^https:\/\/github\.com\/Lampe332\/seanime-hentaitv/)
+ assert.ok(item.notes.length>100 && item.notes.includes("Online Streaming"))
+}
+assert.notEqual(m.notes,provider.notes)
+fs.writeFileSync("dist/hentaitv-managed.json",store.get(id))
 assert.equal(provider.version,m.version)
 const setup=config+"/Seanime/HentaiTV/"+m.version+"/MicrosoftEdgeWebview2Setup.exe"
 assert.equal(createHash("sha256").update(store.get(setup)).digest("hex"),"63e5bf691a7ef836950a28ab98dca63a0572bdadabe15a69588e61cf7f1812a1")
@@ -132,7 +155,7 @@ store.set(exe,Buffer.from("corrupt"))
 await mock()
 assert.deepEqual(writes,[exe])
 assert(store.get(exe).equals(fs.readFileSync("dist/managed/HentaiTV.exe")))
-assert.equal(enabled.length,1)
+assert.equal(enabled.length,0)
 writes.length=0
 await mock({unreadable:exe})
 assert.match(messages.pop(),/Cannot read or create/)
@@ -157,9 +180,9 @@ await mock({status:403,ticks:14})
 assert.equal(messages.length,1)
 assert.match(messages.pop(),/port 43769/)
 assert(!store.has(id))
-assert.equal(enabled.length,1)
+assert.equal(enabled.length,0)
 await mock({deny:true,ticks:8,responses:[202,202,202,204]})
-assert.equal(enabled.length,2)
+assert.equal(enabled.length,0)
 assert.equal(messages.length,0)
 assert.deepEqual(writes,[id])
 assert.deepEqual(extensionFiles([...store.keys()]),[id])
