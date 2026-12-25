@@ -359,6 +359,20 @@ class Provider {
       }
     }
     if (!episode.id || !this.slug.test(episode.id)) throw new Error("Ungültige Episode")
+    // These specific uploads have returned valid MP4 headers but failed H.264
+    // decoding after a seek. A range probe alone cannot detect damaged frames.
+    // Hanime numbers the second season compilation as 2, Hentai.tv as 1.
+    if (episode.number === 1) {
+      const replacements: Record<string, string> = {
+        "consenting-adultery-episode-1": "consenting-adultery-1",
+        "yubisaki-kara-honki-no-netsujou-2-koibito-wa-shouboushi-season-2":
+          "yubisaki-kara-honki-no-netsujou-koibito-wa-shouboushi-season-2"
+      }
+      if (Object.prototype.hasOwnProperty.call(replacements, episode.id)) {
+        try { return await this.backupServer("hanime", replacements[episode.id]) }
+        catch (_) { /* Keep the original available if the alternate is offline. */ }
+      }
+    }
     const alias = episode.id.match(/^(.+)-episode-(\d+)$/)
     const fallback = () => alias && Number(alias[2]) === episode.number
       ? this.alternateEpisode(alias[1].replace(/-/g, " "), episode.number, ["hanime","ocean"])

@@ -155,6 +155,21 @@ async function main(){
  assert.equal((await loader.search(req))[0].id,'ocean:demo-1')
  loader.backupRequest=async()=>({url:'https://hanime.tv.invalid/watch',ua:'agent'})
  await assert.rejects(loader.findEpisodeServer(en[1],'Default'),/Videoquelle/)
+ const damaged=new Provider()
+ const used=[]
+ damaged.backupServer=async(site,slug)=>{used.push([site,slug]);return {server:'Hanime'}}
+ await damaged.findEpisodeServer({id:'consenting-adultery-episode-1',number:1},'Default')
+ await damaged.findEpisodeServer({id:'yubisaki-kara-honki-no-netsujou-2-koibito-wa-shouboushi-season-2',number:1},'Default')
+ assert.deepEqual(used,[
+  ['hanime','consenting-adultery-1'],
+  ['hanime','yubisaki-kara-honki-no-netsujou-koibito-wa-shouboushi-season-2']
+ ])
+ damaged.page=async()=>{throw Error('primary attempted')}
+ damaged.alternateEpisode=async()=>undefined
+ await assert.rejects(damaged.findEpisodeServer({id:'consenting-adultery-episode-2',number:2},'Default'),/primary attempted/)
+ assert.equal(used.length,2)
+ damaged.backupServer=async()=>{throw Error('offline')}
+ await assert.rejects(damaged.findEpisodeServer({id:'consenting-adultery-episode-1',number:1},'Default'),/primary attempted/)
  console.log('Offline provider tests passed')
 }
 main()
