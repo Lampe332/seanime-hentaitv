@@ -1,0 +1,39 @@
+name: Build and draft release
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: "Create an unpublished GitHub release draft"
+        required: true
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Build manifest, test and package
+        shell: pwsh
+        run: ./build.ps1 -Repository $env:GITHUB_REPOSITORY
+      - name: Create draft
+        if: inputs.draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $manifest = Get-Content dist/hentaitv.json -Raw | ConvertFrom-Json
+          $tag = "v" + $manifest.version
+          $archive = "dist/HentaiTV-$tag-win-x64.zip"
+          gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --title "Hentai.tv $tag for Seanime" --notes-file RELEASE.md $archive dist/hentaitv.json dist/SHA256SUMS.txt

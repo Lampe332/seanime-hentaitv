@@ -1,0 +1,19 @@
+Hentai.tv for Seanime · Windows x64 · 18+
+
+1. Extract the entire ZIP. Start HentaiTV.exe on the Seanime server PC.
+   The H icon appears in the Windows system tray. Start it again after signing in.
+2. Copy hentaitv.json into %APPDATA%\Seanime\extensions or install the
+   published JSON asset URL in Seanime. Back up an existing local file first.
+3. Restart Seanime, enable online streaming and select Hentai.tv (Sub).
+
+Requires Microsoft Edge WebView2 Runtime, .NET 8 Desktop Runtime x64
+and a Seanime configuration that allows the provider to use loopback.
+The helper listens on 127.0.0.1:43768 and uses an InPrivate WebView2 window.
+No automatic startup. The executable is unsigned.
+
+If playback fails, check the tray icon, refresh the source and retry.
+If a title is wrong, use manual matching. Some seasons have a single file.
+To uninstall, exit the helper from the tray menu, remove the extension
+in Seanime and delete the extracted files.
+
+Unofficial integration. Use only content you are authorized to access.

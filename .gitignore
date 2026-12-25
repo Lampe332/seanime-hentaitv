@@ -1,0 +1,7 @@
+/dist/
+/helper/bin/
+/helper/obj/
+.vs/
+*.user
+*.log
+.env*
