@@ -15,7 +15,8 @@ Use the default Seanime data folder on **Windows 11 x64 or Windows 10 22H2 x64**
    ```
 
 2. Open **Extensions → Grant → Grant permissions** for the plugin. If the server PC lacks Microsoft WebView2, confirm the included [Microsoft online setup](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution#online-only-deployment) there. It needs internet access. PCs with WebView2 skip this step automatically.
-3. Open **Online Streaming → Sub** and select **Hentai.tv**. If the provider is missing on first install, restart the Seanime server once. A manually disabled provider stays disabled until you enable it yourself.
+3. Choose **Allow** when Seanime asks Auto-Start to enable **Hentai.tv**. This loads the bundled streaming provider immediately.
+4. Select **Online Streaming → Sub → Hentai.tv**.
 
 ### Why do I see two entries?
 
@@ -28,9 +29,11 @@ The bundle installs both entries. Keep both enabled. Only **Hentai.tv** appears 
 
 For a single extension entry, [build the manual edition](#build-and-verify) and follow [INSTALL.txt](INSTALL.txt). You’ll need to start the tray helper yourself. Do not mix both editions.
 
-## Updating to 2.5.1
+## Updating to 2.5.2
 
-**From 2.5.0** — Update Auto-Start and review the changed permissions once. The file list now uses six path entries instead of 23. The plugin no longer requests permission to manage other extensions, so you won’t see a second “Allow” prompt to activate the provider. Both entries include a PNG icon, setup notes and a documentation link.
+If 2.5.1 reported `provider extension 'hentaitv-managed' not found`, update **Hentai.tv Auto-Start**, review **Grant permissions** and choose **Allow**. The provider file could be present on disk while Seanime still had no provider loaded. Version 2.5.2 asks Seanime to load it as soon as the helper is ready.
+
+The activation prompt appears when the provider is installed or updated. Ordinary restarts leave your enabled or disabled setting alone. The six file permission entries, icons and setup notes from 2.5.1 are unchanged.
 
 This version targets Seanime Denshi 3.10.5. Secure mode can show additional prompts. Marketplace maintainers can use [marketplace.json](https://github.com/Lampe332/seanime-hentaitv/releases/latest/download/marketplace.json).
 
@@ -39,6 +42,7 @@ This version targets Seanime Denshi 3.10.5. Secure mode can show additional prom
 ## What you grant
 
 - **System** lets the plugin locate AppData, install and verify the bundled files under `%APPDATA%\Seanime\HentaiTV\<version>`, and write `%APPDATA%\Seanime\extensions\hentaitv-managed.json`. A fixed Windows PowerShell command checks the SHA-256 digest of the bundled `HentaiTV.exe`, starts it with `--seanime` and exits. The helper is unsigned. It installs no service or Windows login task.
+- **Extensions** lets Auto-Start [request approval to enable Hentai.tv](https://github.com/5rahim/seanime/blob/v3.10.5/internal/plugin/extensions.go#L38-L68) after writing its manifest.
 - **Local connection** checks the versioned helper on port 43769. The helper exits after heartbeats stop. Minimizing to the tray keeps the server running. Related helper filenames are grouped in permission lists, with no wildcard for the extensions directory.
 - **WebView2 setup** runs only with your separate approval if the runtime is missing. The helper verifies the included installer's Microsoft signature. Microsoft setup downloads the shared Evergreen runtime. Other applications may use it and Microsoft manages its updates.
 - The provider and helper contact the video sites for search and playback. The helper uses a muted InPrivate WebView2 window for NHPlayer and Hanime. Pages may load third-party resources including ads. Use only content you are authorized to access. See [third-party notices](NOTICE.md).
@@ -47,7 +51,7 @@ This version targets Seanime Denshi 3.10.5. Secure mode can show additional prom
 
 | Symptom | What to check |
 | --- | --- |
-| No Hentai.tv option | Check that Online Streaming and the plugin are enabled. Restart the server after first setup and check whether Hentai.tv was disabled manually. |
+| No Hentai.tv option | Check that Online Streaming and the plugin are enabled. Choose Allow during setup. If you declined, restart the server and enable Hentai.tv in Extensions. |
 | Helper unavailable | Check Windows PowerShell, the default Windows paths and port 43769. Reload **Hentai.tv Auto-Start** after fixing the problem. The bundled helper has no Windows tray icon. |
 | WebView2 setup declined or blocked | Run Seanime as a standard user, check network access and reload the plugin to retry. On managed devices, ask your administrator if setup is blocked. |
 | Wrong title or episode | Search by the site's title and map it manually. Compilations and split episodes can use different numbering. |

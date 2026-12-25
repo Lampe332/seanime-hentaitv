@@ -63,10 +63,13 @@ function init() {
     }
 
     function activate() {
-      // Loading a new file is Seanime's job. Preserve any manual disable
-      // decision and never ask for permission to manage other extensions.
+      // Writing the manifest does not add it to Seanime's live provider registry.
+      // Ask once after an install or update, never on an unchanged restart.
       const changed = put(destination, Buffer.from(manifest, "utf8").toString("base64"))
-      if (changed) ctx.toast.success("Hentai.tv installed. Select Online Streaming → Sub → Hentai.tv. If missing, restart the Seanime server once.")
+      if (!changed) return
+      ctx.extensions.enable(providerId)
+        .then(() => ctx.toast.success("Hentai.tv is ready. Select Online Streaming → Sub → Hentai.tv."))
+        .catch(() => ctx.toast.info("Hentai.tv installed but not activated. Enable Hentai.tv in Extensions or restart the Seanime server."))
     }
 
     function failed() {

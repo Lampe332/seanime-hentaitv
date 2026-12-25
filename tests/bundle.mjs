@@ -10,7 +10,7 @@ assert.equal(m.type,"plugin")
 assert.equal(m.isDevelopment,undefined)
 const allow=m.plugin.permissions.allow
 const store=new Map()
-const calls=[],messages=[],enabled=[],posts=[],writes=[]
+const calls=[],messages=[],enabled=[],posts=[],writes=[],success=[],info=[]
 const config="C:/Users/Test Name/AppData/Roaming"
 function permitted(paths,key){
   return paths.some(pattern=>{
@@ -39,8 +39,8 @@ assert.ok(!m.payload.includes("cmd.exe"))
 async function mock(options={}){
  const timers=[]
  const ui={
-  toast:{error:s=>messages.push(s),success:()=>{},info:()=>{}},
-  extensions:{enable:async id=>{enabled.push(id);if(options.deny)throw Error("prompt denied")}},
+  toast:{error:s=>messages.push(s),success:s=>success.push(s),info:s=>info.push(s)},
+  extensions:{enable:async id=>{assert.equal(id,"hentaitv-managed");assert.equal(JSON.parse(store.get(config+"/Seanime/extensions/"+id+".json")).version,m.version);enabled.push(id);if(options.deny)throw Error("prompt denied")}},
   setInterval:(cb,ms)=>timers.push({cb,ms}),setTimeout:(cb,ms)=>timers.push({cb,ms})
  }
  const bindings={
@@ -97,10 +97,10 @@ async function mock(options={}){
 await mock()
 assert.deepEqual(messages,[])
 assert.equal(calls.length,1)
-assert.deepEqual(enabled,[])
-assert.deepEqual(m.plugin.permissions.scopes,["system"])
-assert(!m.payload.includes("ctx.extensions"))
-assert(!m.payload.includes("extensions.enable"))
+assert.deepEqual(enabled,["hentaitv-managed"])
+assert.equal(success.length,1)
+assert.deepEqual(m.plugin.permissions.scopes,["system","extensions"])
+assert(m.payload.includes("ctx.extensions.enable(providerId)"))
 assert.equal(allow.readPaths[0],"$CONFIG/")
 assert.equal(allow.readPaths.length,3)
 assert.equal(allow.writePaths.length,3)
@@ -132,7 +132,7 @@ writes.length=0
 await mock()
 assert.deepEqual(messages,[])
 assert.deepEqual(writes,[])
-assert.equal(enabled.length,0)
+assert.equal(enabled.length,1)
 assert.equal(calls.length,2)
 assert(posts.length>=2)
 assert(!provider.payload.includes("HentaiTV.exe"))
@@ -155,7 +155,7 @@ store.set(exe,Buffer.from("corrupt"))
 await mock()
 assert.deepEqual(writes,[exe])
 assert(store.get(exe).equals(fs.readFileSync("dist/managed/HentaiTV.exe")))
-assert.equal(enabled.length,0)
+assert.equal(enabled.length,1)
 writes.length=0
 await mock({unreadable:exe})
 assert.match(messages.pop(),/Cannot read or create/)
@@ -180,9 +180,20 @@ await mock({status:403,ticks:14})
 assert.equal(messages.length,1)
 assert.match(messages.pop(),/port 43769/)
 assert(!store.has(id))
-assert.equal(enabled.length,0)
+assert.equal(enabled.length,1)
 await mock({deny:true,ticks:8,responses:[202,202,202,204]})
-assert.equal(enabled.length,0)
+assert.equal(enabled.length,2)
+assert.match(info.at(-1),/not activated/)
+assert.equal(success.length,1)
+await mock()
+assert.equal(enabled.length,2)
+store.set(id,Buffer.from(JSON.stringify({...provider,version:"2.5.1"})))
+writes.length=0
+await mock({ticks:8})
+assert.deepEqual(enabled,Array(3).fill("hentaitv-managed"))
+assert.equal(success.length,2)
+await mock()
+assert.equal(enabled.length,3)
 assert.equal(messages.length,0)
 assert.deepEqual(writes,[id])
 assert.deepEqual(extensionFiles([...store.keys()]),[id])

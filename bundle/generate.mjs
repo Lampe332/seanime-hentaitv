@@ -57,9 +57,9 @@ const output={
  manifestURI:repo?"https://github.com/"+repo+"/releases/latest/download/"+id+".json":"",
  icon:provider.icon,author:provider.author,lang:"en",website:"https://github.com/Lampe332/seanime-hentaitv",
  readme:provider.readme,
- notes:"Windows x64 · 18+\nThis plugin starts the player helper with Seanime and stops it when the server exits. It installs the matching Hentai.tv streaming provider.\nIf the provider is missing after setup, restart the Seanime server once. Select Hentai.tv in Online Streaming → Sub. If the provider was manually disabled, enable it there.\nThe helper works locally on port 43769. WebView2 setup asks separately only if the runtime is missing.",
- description:"18+ · Starts the Windows player helper for Hentai.tv. Select the provider in Online Streaming.",
- plugin:{version:"1",permissions:{scopes:["system"],allow:{
+ notes:"Windows x64 · 18+\nThis plugin starts the player helper with Seanime and stops it when the server exits. It installs the matching Hentai.tv streaming provider.\nChoose Allow when Seanime asks to enable Hentai.tv after installation or an update. Select Online Streaming → Sub → Hentai.tv.\nThe helper works locally on port 43769. WebView2 setup asks separately only if the runtime is missing.",
+ description:"18+ · Installs the streaming provider and starts its Windows helper. Choose Allow to enable Hentai.tv.",
+ plugin:{version:"1",permissions:{scopes:["system","extensions"],allow:{
   readPaths:["$CONFIG/",...paths],writePaths:[root,...paths],
   networkAccess:{allowedDomains:[session]},
   commandScopes:[{
