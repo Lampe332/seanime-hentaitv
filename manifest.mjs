@@ -10,7 +10,7 @@ const manifest = {
   id: "hentaitv", name: "Hentai.tv", version,
   manifestURI: "",
   language: "typescript", type: "onlinestream-provider",
-  description: "18+ · Hentai.tv → Hanime → HentaiOcean. Manual build. Requires the matching Windows x64 helper. Unofficial.",
+  description: "18+ · Hentai.tv → HentaiHaven → Hanime → HentaiOcean. Manual build. Requires the matching Windows x64 helper. Unofficial.",
   author: "Nick", lang: "en", website: "https://hentai.tv/",
   icon: "https://raw.githubusercontent.com/Lampe332/seanime-hentaitv/5841e9d4834c9c085b5b04481c72ca578bc16eb7/assets/icon.png",
   readme: "https://github.com/Lampe332/seanime-hentaitv#readme",

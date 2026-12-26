@@ -1,7 +1,7 @@
 Hentai.tv for Seanime · Manual edition · Windows x64 · 18+
 
 If updating, exit the old helper and replace all files from the ZIP.
-Sources are tried in order: Hentai.tv, Hanime, HentaiOcean.
+Sources are tried in order: Hentai.tv, HentaiHaven, Hanime, HentaiOcean.
 
 1. Extract the entire ZIP. Start HentaiTV.exe on the Seanime server PC.
    The H icon appears in the Windows system tray. Start it again after signing in.

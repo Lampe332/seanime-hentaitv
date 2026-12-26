@@ -1,3 +1,5 @@
+using System.Xml;
+using System.Xml.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text.RegularExpressions;
@@ -33,7 +35,7 @@ internal static class Catalog
     public static Task<object> Get(string site)
     {
         if (Cache.TryGetValue(site, out var e) && e.until > DateTime.UtcNow) return e.value;
-        var task = Load(site);
+        var task = Task.Run(() => Load(site));
         Cache[site] = (DateTime.UtcNow.AddMinutes(15), task);
         _ = ExpireFailed(site, task);
         return task;
@@ -53,6 +55,25 @@ internal static class Catalog
         using var r = await Http.SendAsync(req);
         r.EnsureSuccessStatusCode();
         return await r.Content.ReadAsStringAsync();
+    }
+
+    // Read the public video sitemap once per cache window. Ignore images,
+    // series pages, off-site links and entries without an episode title.
+    private static IEnumerable<(string slug, string title)> HavenVideos(string xml)
+    {
+        XNamespace sitemap = "http://www.sitemaps.org/schemas/sitemap/0.9";
+        XNamespace video = "http://www.google.com/schemas/sitemap-video/1.1";
+        const string prefix = "https://hentaihaven.co/watch/";
+        using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings {
+            DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 16_000_000
+        });
+        foreach (var entry in XDocument.Load(reader).Elements(sitemap+"urlset").Elements(sitemap+"url"))
+        {
+            var url = (string?)entry.Element(sitemap+"loc");
+            var title = (string?)entry.Element(video+"video")?.Element(video+"title");
+            if (url == null || title == null || !url.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            yield return (url.Substring(prefix.Length).TrimEnd('/'), title);
+        }
     }
 
     private static async Task<object> Load(string site)
@@ -76,6 +97,11 @@ internal static class Catalog
             var json = await Read("https://guest.freeanimehentai.net/api/v11/search_hvs", "https://hanime.tv/");
             var root = Compat.Json().Deserialize<HanimeIndex>(json);
             foreach (var video in root.data) Add(video.slug, video.name);
+        }
+        else if (site == "haven")
+        {
+            var xml = await Read("https://hentaihaven.co/sitemap.xml", "https://hentaihaven.co/");
+            foreach (var video in HavenVideos(xml)) Add(video.slug, video.title);
         }
         else if (site == "ocean")
         {

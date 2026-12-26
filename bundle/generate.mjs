@@ -9,8 +9,8 @@ const version=provider.version
 if(!/^\d+\.\d+\.\d+$/.test(version)) throw Error("Invalid helper version")
 const source=provider.payload.replaceAll("127.0.0.1:43768","127.0.0.1:43769").replace("HentaiTV.exe auf dem Seanime-PC starten und erneut laden.","Hentai.tv Auto-Start in Seanime aktivieren und neu laden.")
 if(source===provider.payload || source.includes("43768") || source.includes("HentaiTV.exe") || !source.includes("127.0.0.1:43769")) throw Error("Invalid managed provider configuration")
-const managed={...provider,id:"hentaitv-managed",manifestURI:"",payload:source,description:"18+ · Stream from Hentai.tv, Hanime and HentaiOcean. Choose Sub in Online Streaming.",
- notes:"Playback provider for Windows x64. Select Hentai.tv under Online Streaming → Sub.\nMissing or unavailable episodes are checked on Hanime, then HentaiOcean. If the wrong series appears, search by the original title and select it manually.\nKeep Hentai.tv Auto-Start enabled. It runs the local player helper and updates this provider. No separate installation is needed."}
+const managed={...provider,id:"hentaitv-managed",manifestURI:"",payload:source,description:"18+ · Stream from Hentai.tv, HentaiHaven, Hanime and HentaiOcean. Choose Sub in Online Streaming.",
+ notes:"Playback provider for Windows x64. Select Hentai.tv under Online Streaming → Sub.\nMissing or unavailable episodes are checked on HentaiHaven, Hanime, then HentaiOcean. Search for haven: followed by a title to select HentaiHaven directly. If the wrong series appears, search by the original title and select it manually.\nKeep Hentai.tv Auto-Start enabled. It runs the local player helper and updates this provider. No separate installation is needed."}
 const names=["HentaiTV.exe","HentaiTV.exe.config","Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll","WebView2Loader.dll"]
 const files=Object.fromEntries(names.map(n=>[n,fs.readFileSync("dist/managed/"+n).toString("base64")]))
 // Only distribute the reviewed Microsoft bootstrapper. The helper must request

@@ -17,7 +17,7 @@ internal static class Program
 #endif
     const string Host = "nhplayer.com";
     static readonly SemaphoreSlim PlayerSlot = new(1, 1);
-    static readonly Regex Route = new(@"\A/(?:resolve/[A-Za-z0-9_-]{5,80}|(?:hanime|ocean)/[a-zA-Z0-9][a-zA-Z0-9_-]{0,299}|catalog/(?:hanime|ocean))\z");
+    static readonly Regex Route = new(@"\A/(?:resolve/[A-Za-z0-9_-]{5,80}|(?:hanime|ocean)/[a-zA-Z0-9][a-zA-Z0-9_-]{0,299}|catalog/(?:haven|hanime|ocean))\z");
     static readonly Regex MediaHost = new(@"\A(?:[a-z0-9-]+\.)*(?:1hanime\.com|nhplayer\.com)\z");
     static readonly string Folder = Path.Combine(Path.GetTempPath(), "Seanime-HentaiTV-WebView");
 

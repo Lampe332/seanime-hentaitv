@@ -13,7 +13,7 @@
   <a href="https://github.com/Lampe332/seanime-hentaitv/releases/latest">Latest release</a>
 </p>
 
-Stream from **Hentai.tv** without leaving Seanime. If an episode is missing or its video link fails the initial check, the provider looks for the same episode on **Hanime**, then **HentaiOcean**.
+Stream from **Hentai.tv** without leaving Seanime. If an episode is missing or its video link fails the initial check, the provider looks for the same episode on **HentaiHaven**, **Hanime**, then **HentaiOcean**. Some sites use the same player. If it fails, the provider skips that player on the next site.
 
 ## Installation
 
@@ -33,6 +33,12 @@ On the PC running the Seanime server, you'll need Windows 11 x64 or Windows 10 2
 4. Choose **Allow** when Seanime asks to enable **Hentai.tv**.
 
 To watch an episode, open **Online Streaming → Sub → Hentai.tv**.
+
+### Finding a series
+
+Automatic matching checks the original and English titles. It can also recognize a shorter catalog title when the longer name adds a subtitle. Season numbers and specials stay separate.
+
+In manual search, use `haven: Title` to choose HentaiHaven directly. The prefixes `hanime:` and `ocean:` also work. The first lookup can take longer while the helper loads a site's public index. The helper caches indexes locally for 15 minutes.
 
 ## What gets installed
 

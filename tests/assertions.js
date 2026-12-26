@@ -121,6 +121,7 @@ async function main(){
  const sea=[{title:'Demo Show',episodes:[{slug:'demo-1',number:1},{slug:'demo-2',number:2}]}]
  loader.backupRequest=async path=>{
   calls.push(path)
+  if(path==='catalog/haven')return []
   if(path==='catalog/hanime')return han
   if(path==='catalog/ocean')return sea
   if(path==='hanime/demo-show-1')return {url:'https://hanime.tv/playlist/sample',ua:'agent'}
@@ -133,11 +134,11 @@ async function main(){
  assert.deepEqual(calls,[])
  loader.videos=async()=>[]
  assert.equal((await loader.search(req))[0].id,'hanime:demo-show-1')
- assert.deepEqual(calls,['catalog/hanime'])
+ assert.deepEqual(calls,['catalog/haven','catalog/hanime'])
  calls=[]
  han[0].title='Another Show'
  assert.equal((await loader.search(req))[0].id,'ocean:demo-1')
- assert.deepEqual(calls,['catalog/hanime','catalog/ocean'])
+ assert.deepEqual(calls,['catalog/ocean']) // warm Haven and Hanime indexes
  han[0].title='Demo Show'
  const en=await loader.findEpisodes('ocean:demo-1')
  assert.deepEqual(en.map(e=>e.number),[1,2])
@@ -150,11 +151,90 @@ async function main(){
  calls=[]
  assert.equal((await loader.search({query:'Demo Show',media:{id:42,romajiTitle:'Demo Show',englishTitle:'Local Title'}}))[0].id,'local-title')
  assert.deepEqual(calls,[])
+ loader.catalogs.clear()
  const resolve=loader.backupRequest
  loader.backupRequest=async path=>{if(path==='catalog/hanime')throw Error('offline');return resolve(path)}
  assert.equal((await loader.search(req))[0].id,'ocean:demo-1')
  loader.backupRequest=async()=>({url:'https://hanime.tv.invalid/watch',ua:'agent'})
  await assert.rejects(loader.findEpisodeServer(en[1],'Default'),/Videoquelle/)
+ const match=new Provider()
+ const full='Yubisaki Annainin Shirudaku Settai Okawari Sanhaime'
+ let requestCount=0
+ match.loadVideos=async q=>{
+   requestCount++
+   return q==='Yubisaki Annainin'?vids(q):[]
+ }
+ match.backupRequest=async()=>[]
+ for (const query of ['SEX SALON',full]) {
+   for (const media of [{id:9326}, {id:0}]) {
+     const found=await match.search({query,media})
+     assert.equal(found[0].id,'yubisaki-annainin')
+     assert.equal(found[0].title,query)
+   }
+ }
+ assert.equal(requestCount,1)
+ const long={query:'Summer Voyage Across the Ocean',media:{id:99}}
+ match.videos=async q=>q==='summer voyage'?vids('Summer Voyage'):[]
+ assert.equal((await match.search(long))[0].id,'summer-voyage')
+ match.videos=async()=>vids('Summer Voyage')
+ for (const suffix of [' Special',' Season Two',' OVA',' Movie',' Part Two',' Vol II']) {
+   assert.deepEqual(await match.search({...long,query:'Summer Voyage'+suffix}),[])
+ }
+ match.videos=async()=>vids('Summer Voyage','Summer Voyage Across')
+ assert.deepEqual(await match.search(long),[])
+ match.videos=async()=>[]
+ match.backupRequest=async path=>path==='catalog/hanime'?
+   [{title:'Summer Voyage',episodes:[{slug:'summer-voyage-1',number:1}]}]:[]
+ match.catalogs.clear()
+ assert.equal((await match.search(long))[0].id,'hanime:summer-voyage-1')
+ for(const suffix of [' II',' 3',' Season Two',' Special',' OVA',' Part Two',' Movie']){
+   assert.deepEqual(await match.search({...long,query:long.query+suffix}),[])
+ }
+ assert.deepEqual(await match.search({...long,query:'Summer Voyagers Across the Ocean'}),[])
+ const retry=new Provider()
+ let tries=0
+ retry.loadVideos=async()=>{if(++tries===1)throw Error('temporary');return vids('Again')}
+ await assert.rejects(retry.videos('Again'))
+ assert.equal((await retry.videos('Again'))[0].title,'Again')
+ const haven=new Provider()
+ haven.videos=async()=>[]
+ const second=[{title:'Demo Show',episodes:[1,2,3].map(number=>({number,slug:'demo-show-episode-'+number}))}]
+ haven.backupRequest=async path=>path==='catalog/haven'?second:resolve(path)
+ assert.equal((await haven.search(req))[0].id,'haven:demo-show-episode-1')
+ assert.equal((await haven.search({query:'haven: Demo Show'}))[0].title,'Demo Show [HentaiHaven]')
+ assert.equal((await haven.search({query:'hanime: Demo Show'}))[0].id,'hanime:demo-show-1')
+ assert.deepEqual(await haven.findEpisodes('haven:../../other'),[])
+ const he=await haven.findEpisodes('haven:demo-show-episode-1')
+ assert.deepEqual(he.map(e=>e.number),[1,2,3])
+ assert.equal(he[0].url,'https://hentaihaven.co/watch/demo-show-episode-1/')
+ haven.page=async()=>({text:async()=>'"numberOfEpisodes":3'})
+ haven.videos=async()=>[1,3].map(ep=>({ep,titleSlug:'demo-show',slug:'demo-show-episode-'+ep}))
+ assert.deepEqual((await haven.findEpisodes('demo-show')).map(e=>e.id),
+  ['demo-show-episode-1','haven:demo-show-episode-2','demo-show-episode-3'])
+ const originalFetch=globalThis.fetch
+ try {
+   let resolutions=0
+   let broken=false
+   haven.page=async(path,base)=>{
+     if (base) {
+       assert.equal(base,'https://hentaihaven.co')
+       assert.equal(path,'/watch/demo-show-episode-1/')
+     }
+     return {text:async()=>'<iframe src="https://nhplayer.com/v/Demo_123/"></iframe>'}
+   }
+   globalThis.fetch=async url=>{
+     if(url==='https://cdn.1hanime.com/demo.mp4') return {status:206}
+     resolutions++
+     return broken?{ok:false,status:504}:{ok:true,json:async()=>({url:'https://cdn.1hanime.com/demo.mp4',ua:'agent'})}
+   }
+   assert.equal((await haven.findEpisodeServer(he[0],'Default')).server,'HentaiHaven')
+   broken=true
+   const fallback=await haven.findEpisodeServer({id:'demo-show-episode-1',number:1},'Default')
+   assert.equal(fallback.server,'Hanime')
+   assert.equal(resolutions,2) // one success, one failure, no retry of the identical embed
+   haven.page=async()=>({text:async()=>'<iframe src="https://nhplayer.com.invalid/v/Demo_123/"></iframe>'})
+   await assert.rejects(haven.backupServer('haven','demo-show-episode-1'),/Player/)
+ } finally {globalThis.fetch=originalFetch}
  const damaged=new Provider()
  const used=[]
  damaged.backupServer=async(site,slug)=>{used.push([site,slug]);return {server:'Hanime'}}
